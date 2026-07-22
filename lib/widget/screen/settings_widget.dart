@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsWidget extends StatefulWidget {
   const SettingsWidget({
@@ -41,6 +42,8 @@ class _SettingsWidgetState extends State<SettingsWidget> {
   Widget build(BuildContext context) {
     String? userName = widget.ref.watch(agencyNameProvider);
     _pickedImage = widget.ref.watch(profileImageProvider);
+    final avatarRadius =
+        (MediaQuery.of(context).size.width * 0.22).clamp(50.0, 100.0);
 
     return Padding(
       padding: const EdgeInsets.all(16.0),
@@ -95,7 +98,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                             );
                           },
                           child: CircleAvatar(
-                            radius: 100,
+                            radius: avatarRadius,
                             backgroundImage: _pickedImage != null
                                 ? Image(
                                     image: FileImage(
@@ -168,8 +171,33 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                         ),
                         const HorizontalDivider(),
                         InkWell(
-                          onTap: () {
-                            // navigate to help page
+                          onTap: () async {
+                            final url = Uri.parse(
+                                "https://lifeguardian-agencies.netlify.app/");
+                            try {
+                              final launched = await launchUrl(
+                                url,
+                                mode: LaunchMode.externalApplication,
+                              );
+                              if (!launched && mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        "Couldn't open the link. Please try again."),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              debugPrint("Error opening learn more link: $e");
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        "Couldn't open the link. Please try again."),
+                                  ),
+                                );
+                              }
+                            }
                           },
                           child: const Padding(
                             padding: EdgeInsets.all(8.0),
@@ -223,19 +251,42 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                           ),
                         ),
                         const HorizontalDivider(),
-                        InkWell(
-                          onTap: () async {
-                            String url =
-                                "https://lifeguardian-agencies.netlify.app/";
-                            await Share.share(
-                                "Lifeguardian Agencies app for agencies \n\n$url");
-                          },
-                          child: const Padding(
-                            padding: EdgeInsets.all(8.0),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Icon(Icons.share_outlined),
+                        Builder(
+                          builder: (shareContext) => InkWell(
+                            onTap: () async {
+                              String url =
+                                  "https://lifeguardian-agencies.netlify.app/";
+                              try {
+                                // sharePositionOrigin is required on iPad —
+                                // without it the share sheet silently fails
+                                // to appear.
+                                final box = shareContext.findRenderObject()
+                                    as RenderBox?;
+                                await Share.share(
+                                  "Lifeguardian Agencies app for agencies \n\n$url",
+                                  sharePositionOrigin: box != null
+                                      ? box.localToGlobal(Offset.zero) &
+                                          box.size
+                                      : null,
+                                );
+                              } catch (e) {
+                                debugPrint("Error sharing app: $e");
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          "Couldn't open the share sheet. Please try again."),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.all(8.0),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Icon(Icons.share_outlined),
                                 SizedBox(
                                   width: 21,
                                 ),
@@ -248,6 +299,7 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                                 Icon(Icons.arrow_forward_ios_rounded),
                               ],
                             ),
+                          ),
                           ),
                         ),
                         const HorizontalDivider(),

@@ -5,6 +5,7 @@ import 'package:agencies_app/helper/functions/get_locality.dart';
 import 'package:agencies_app/model/alert_history.dart';
 import 'package:agencies_app/model/event_history.dart';
 import 'package:agencies_app/model/operation_history.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class HistoryApi {
@@ -12,28 +13,37 @@ class HistoryApi {
 
   Future<List<AlertHistory>> getAlertHistoryData(
       {required String token}) async {
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/history/agency/alerts'),
-      headers: {
-        "Content-Type": "application/json",
-        'Authorization': 'Bearer $token'
-      },
-    );
-
     List<AlertHistory> data = [];
 
-    if (response.statusCode == 200) {
-      var jsonResponse = jsonDecode(response.body);
-      for (var jsonData in jsonResponse) {
-        data.add(AlertHistory.fromJson(jsonData));
-      }
-      for (int i = 0; i < data.length; i++) {
-        String alertLocality = await getLocality(
-            lat: data[i].alertLocation!.coordinates![1],
-            lng: data[i].alertLocation!.coordinates![0]);
+    try {
+      var response = await http
+          .get(
+            Uri.parse('$baseUrl/api/history/agency/alerts'),
+            headers: {
+              "Content-Type": "application/json",
+              'Authorization': 'Bearer $token'
+            },
+          )
+          .timeout(const Duration(seconds: 20));
 
-        data[i].locality = alertLocality;
+      if (response.statusCode == 200) {
+        var jsonResponse = jsonDecode(response.body);
+        for (var jsonData in jsonResponse) {
+          data.add(AlertHistory.fromJson(jsonData));
+        }
+        // Reverse-geocode every item in parallel instead of one at a time —
+        // with a long list this was previously a serial chain of network
+        // calls that scaled linearly with the number of items.
+        await Future.wait([
+          for (final item in data)
+            getLocality(
+              lat: item.alertLocation!.coordinates![1],
+              lng: item.alertLocation!.coordinates![0],
+            ).then((locality) => item.locality = locality),
+        ]);
       }
+    } catch (e) {
+      debugPrint("Error fetching alert history: $e");
     }
 
     return data;
@@ -41,29 +51,35 @@ class HistoryApi {
 
   Future<List<RescueOperationHistory>> getOperationHistoryData(
       {required String token}) async {
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/history/agency/operations'),
-      headers: {
-        "Content-Type": "application/json",
-        'Authorization': 'Bearer $token'
-      },
-    );
-
     List<RescueOperationHistory> data = [];
 
-    if (response.statusCode == 200) {
-      var jsonResponse = jsonDecode(response.body);
+    try {
+      var response = await http
+          .get(
+            Uri.parse('$baseUrl/api/history/agency/operations'),
+            headers: {
+              "Content-Type": "application/json",
+              'Authorization': 'Bearer $token'
+            },
+          )
+          .timeout(const Duration(seconds: 20));
 
-      for (var jsonData in jsonResponse) {
-        data.add(RescueOperationHistory.fromJson(jsonData));
-      }
-      for (int i = 0; i < data.length; i++) {
-        String alertLocality = await getLocality(
-            lat: data[i].agencyLocation!.coordinates![1],
-            lng: data[i].agencyLocation!.coordinates![0]);
+      if (response.statusCode == 200) {
+        var jsonResponse = jsonDecode(response.body);
 
-        data[i].locality = alertLocality;
+        for (var jsonData in jsonResponse) {
+          data.add(RescueOperationHistory.fromJson(jsonData));
+        }
+        await Future.wait([
+          for (final item in data)
+            getLocality(
+              lat: item.agencyLocation!.coordinates![1],
+              lng: item.agencyLocation!.coordinates![0],
+            ).then((locality) => item.locality = locality),
+        ]);
       }
+    } catch (e) {
+      debugPrint("Error fetching operation history: $e");
     }
 
     return data;
@@ -71,31 +87,37 @@ class HistoryApi {
 
   Future<List<EventHistory>> getEventHistoryData(
       {required String token}) async {
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/history/agency/events'),
-      headers: {
-        "Content-Type": "application/json",
-        'Authorization': 'Bearer $token'
-      },
-    );
-
     List<EventHistory> data = [];
 
-    if (response.statusCode == 200) {
-      var jsonResponse = jsonDecode(response.body);
+    try {
+      var response = await http
+          .get(
+            Uri.parse('$baseUrl/api/history/agency/events'),
+            headers: {
+              "Content-Type": "application/json",
+              'Authorization': 'Bearer $token'
+            },
+          )
+          .timeout(const Duration(seconds: 20));
 
-      for (var jsonData in jsonResponse) {
-        data.add(EventHistory.fromJson(jsonData));
+      if (response.statusCode == 200) {
+        var jsonResponse = jsonDecode(response.body);
+
+        for (var jsonData in jsonResponse) {
+          data.add(EventHistory.fromJson(jsonData));
+        }
+        await Future.wait([
+          for (final item in data)
+            getLocality(
+              lat: item.location!.coordinates![1],
+              lng: item.location!.coordinates![0],
+            ).then((locality) => item.locality = locality),
+        ]);
       }
-
-      for (int i = 0; i < data.length; i++) {
-        String alertLocality = await getLocality(
-            lat: data[i].location!.coordinates![1],
-            lng: data[i].location!.coordinates![0]);
-
-        data[i].locality = alertLocality;
-      }
+    } catch (e) {
+      debugPrint("Error fetching event history: $e");
     }
+
     return data;
   }
 }

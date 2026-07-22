@@ -37,7 +37,8 @@ class WelcomeScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
       resizeToAvoidBottomInset: false,
-      body: kIsMobile
+      body: SafeArea(
+        child: kIsMobile
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 15),
               child: Column(
@@ -191,6 +192,7 @@ class WelcomeScreen extends StatelessWidget {
             )
           : welcomScreenWeb(
               context: context, themeData: themeData, screenWidth: screenWidth),
+      ),
     );
   }
 

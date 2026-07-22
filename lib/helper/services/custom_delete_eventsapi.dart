@@ -14,33 +14,47 @@ Future<void> customDeleteEventsApi({
   required bool isUndo,
 }) async {
   if (!isUndo) {
-    var response = await http.delete(
-      Uri.parse(apiUrl),
-      headers: {
-        "Content-Type": "application/json",
-        'Authorization': 'Bearer $token'
-      },
-    );
+    try {
+      var response = await http
+          .delete(
+            Uri.parse(apiUrl),
+            headers: {
+              "Content-Type": "application/json",
+              'Authorization': 'Bearer $token'
+            },
+          )
+          .timeout(const Duration(seconds: 20));
 
-    var jsonResponse = jsonDecode(response.body);
+      var jsonResponse = jsonDecode(response.body);
 
-    String message = jsonResponse['message'];
+      String message = jsonResponse['message'];
 
-    if (response.statusCode == 200) {
-      if (mounted) {
-        showAwesomeSnackBarAnimation(
-          context: context!,
-          title: "Rescue Operation!",
-          message: message,
-          contentType: ContentType.success,
-        );
+      if (response.statusCode == 200) {
+        if (mounted) {
+          showAwesomeSnackBarAnimation(
+            context: context!,
+            title: "Rescue Operation!",
+            message: message,
+            contentType: ContentType.success,
+          );
+        }
+      } else {
+        if (mounted) {
+          showAwesomeSnackBarAnimation(
+            context: context!,
+            title: "Something went wrong!",
+            message: message,
+            contentType: ContentType.failure,
+          );
+        }
       }
-    } else {
+    } catch (e) {
+      debugPrint("Error deleting event: $e");
       if (mounted) {
         showAwesomeSnackBarAnimation(
           context: context!,
           title: "Something went wrong!",
-          message: message,
+          message: "Could not reach the server. Please try again.",
           contentType: ContentType.failure,
         );
       }

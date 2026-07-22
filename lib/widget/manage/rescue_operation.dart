@@ -21,7 +21,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:open_street_map_search_and_pick/open_street_map_search_and_pick.dart';
+import 'package:agencies_app/widget/maps/open_street_map.dart';
 import 'package:http/http.dart' as http;
 
 class RescueOperation extends ConsumerStatefulWidget {
@@ -77,15 +77,21 @@ class _RescueOperationState extends ConsumerState<RescueOperation> {
         debugPrint("Location permission denied");
       }
     } else {
-      Position currentPosition = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
+      try {
+        Position currentPosition = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+        ).timeout(const Duration(seconds: 15));
 
-      lat = currentPosition.latitude;
-      lng = currentPosition.longitude;
-      ref.read(accessLiveLocationProvider.notifier).state = true;
+        lat = currentPosition.latitude;
+        lng = currentPosition.longitude;
+        ref.read(accessLiveLocationProvider.notifier).state = true;
 
-      debugPrint(
-          "Current Latitude: ${currentPosition.latitude.toString()} ,current Longitude: ${currentPosition.longitude.toString()}");
+        debugPrint(
+            "Current Latitude: ${currentPosition.latitude.toString()} ,current Longitude: ${currentPosition.longitude.toString()}");
+      } catch (e) {
+        ref.read(accessLiveLocationProvider.notifier).state = false;
+        debugPrint("Could not get current position: $e");
+      }
     }
   }
 
@@ -135,14 +141,16 @@ class _RescueOperationState extends ConsumerState<RescueOperation> {
       try {
         String baseUrl = dotenv.get("BASE_URL");
 
-        var response = await http.post(
-          Uri.parse('$baseUrl/api/rescueops/agency/start'),
-          headers: {
-            "Content-Type": "application/json",
-            'Authorization': 'Bearer $jwtToken',
-          },
-          body: json.encode(reqBody),
-        );
+        var response = await http
+            .post(
+              Uri.parse('$baseUrl/api/rescueops/agency/start'),
+              headers: {
+                "Content-Type": "application/json",
+                'Authorization': 'Bearer $jwtToken',
+              },
+              body: json.encode(reqBody),
+            )
+            .timeout(const Duration(seconds: 20));
 
         var jsonResponse = jsonDecode(response.body);
 
@@ -197,10 +205,12 @@ class _RescueOperationState extends ConsumerState<RescueOperation> {
   Future<String?> getRescueOperationDetails() async {
     var baseUrl = dotenv.get("BASE_URL");
 
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/rescueops/agency/isongoing'),
-      headers: {"Authorization": "Bearer ${widget.token}"},
-    );
+    var response = await http
+        .get(
+          Uri.parse('$baseUrl/api/rescueops/agency/isongoing'),
+          headers: {"Authorization": "Bearer ${widget.token}"},
+        )
+        .timeout(const Duration(seconds: 20));
 
     debugPrint("Status code: ${response.statusCode}");
     if (response.statusCode == 200) {

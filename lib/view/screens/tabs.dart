@@ -38,7 +38,10 @@ class TabsBottom extends ConsumerStatefulWidget {
 class _TabsBottomState extends ConsumerState<TabsBottom> {
   bool dataLoaded = false;
   late SharedPreferences prefs;
-  Widget activePage = const HomeScreenShimmerAnimation();
+  // Built once and kept alive via IndexedStack (see activeScreen()), so
+  // switching tabs doesn't dispose/re-fetch each page's data every time.
+  Widget? _homePage;
+  Widget? _settingsPage;
   int _currentIndx = 0;
   double _screenWidth = 0;
 
@@ -51,7 +54,10 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
     checkInternetConnection();
     getImageFileFromAssets('assets/images/no-profile-photo.jpeg')
         .then((value) => ref.read(profileImageProvider.notifier).state = value);
+    // Location is only needed later (rescue map screen), so it's fetched
+    // independently and never blocks the home screen from appearing.
     getDeviceLocation();
+    loadInitialData();
     addTokenProvider();
   }
 
@@ -73,10 +79,12 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
   Future<void> getRescueOperationDetails() async {
     var baseUrl = dotenv.get("BASE_URL");
 
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/rescueops/agency/isongoing'),
-      headers: {"Authorization": "Bearer ${widget.myToken}"},
-    );
+    var response = await http
+        .get(
+          Uri.parse('$baseUrl/api/rescueops/agency/isongoing'),
+          headers: {"Authorization": "Bearer ${widget.myToken}"},
+        )
+        .timeout(const Duration(seconds: 20));
 
     debugPrint("Status code: ${response.statusCode}");
     if (response.statusCode == 200) {
@@ -90,8 +98,41 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
     return;
   }
 
+  /// Fetches the essential home-screen data. This is the only thing that
+  /// gates [dataLoaded] — location is fetched separately (see
+  /// [getDeviceLocation]) and never blocks the home screen from appearing,
+  /// and a timeout+catch here guarantees the shimmer never spins forever
+  /// even if the backend is slow/unreachable.
+  Future<void> loadInitialData() async {
+    // Several requests fire nearly simultaneously right after login/app
+    // launch (server warm-up ping, this one, HomeWidget's own fetch) — on a
+    // free-tier host waking from a cold start, one of them failing
+    // transiently is common. Retry a few times rather than showing an empty
+    // "Rescue Ops" state from a single failed attempt.
+    const maxAttempts = 3;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await getRescueOperationDetails();
+        break;
+      } catch (e) {
+        debugPrint(
+            "Error fetching initial rescue data (attempt $attempt/$maxAttempts): $e");
+        if (attempt == maxAttempts) break;
+        await Future.delayed(Duration(seconds: attempt * 2));
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        dataLoaded = true;
+      });
+    }
+  }
+
   void addTokenProvider() {
-    Future.delayed(const Duration(seconds: 3), () {
+    // Deferred to just after the first frame instead of an arbitrary delay,
+    // so it's near-instant but still avoids mutating provider state mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(tokenProvider.notifier).state = widget.myToken;
     });
   }
@@ -115,7 +156,8 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
         }
       } else {
         Position currentPosition = await Geolocator.getCurrentPosition(
-            desiredAccuracy: LocationAccuracy.high);
+          desiredAccuracy: LocationAccuracy.high,
+        ).timeout(const Duration(seconds: 15));
 
         ref.read(deviceLocationProvider.notifier).state = [
           currentPosition.latitude,
@@ -129,12 +171,6 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
       debugPrint(
           "Something went wrong while location permission: ${e.toString()}");
     }
-
-    await getRescueOperationDetails();
-
-    setState(() {
-      dataLoaded = true;
-    });
   }
 
   void cleanAllProviders() {
@@ -179,21 +215,18 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
     _screenWidth = MediaQuery.of(context).size.width;
 
     if (dataLoaded) {
-      if (_currentIndx == 1) {
-        activePage = SettingsWidget(
-          logoutUser: _logoutUser,
-          ref: ref,
-        );
-      } else if (_currentIndx == 0) {
-        activePage = HomeWidget(
-          token: widget.myToken,
-        );
-      }
+      _homePage ??= HomeWidget(token: widget.myToken);
+      _settingsPage ??= SettingsWidget(
+        logoutUser: _logoutUser,
+        ref: ref,
+      );
     }
 
     return Scaffold(
       body: _screenWidth > mobileScreenWidth
-          ? activeScreenWeb(context: context)
+          ? SafeArea(
+              child: activeScreenWeb(context: context),
+            )
           : SafeArea(
               child: activeScreen(),
             ),
@@ -330,7 +363,12 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
           end: Alignment.bottomCenter,
         ),
       ),
-      child: activePage,
+      child: dataLoaded
+          ? IndexedStack(
+              index: _currentIndx,
+              children: [_homePage!, _settingsPage!],
+            )
+          : const HomeScreenShimmerAnimation(),
     );
   }
 }

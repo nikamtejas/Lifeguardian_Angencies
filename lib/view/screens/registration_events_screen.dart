@@ -70,58 +70,52 @@ class _ManageEventsScreenState extends ConsumerState<RegistrationEventsScreen> {
   String baseUrl = dotenv.get("BASE_URL");
 
   Future<void> getEventList() async {
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/event/agency/list'),
-      headers: headers,
-    );
-
     List<EventList> data = [];
 
-    if (response.statusCode == 200) {
-      var jsonResponse = jsonDecode(response.body);
+    try {
+      var response = await http
+          .get(
+            Uri.parse('$baseUrl/api/event/agency/list'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 20));
 
-      for (var jsonData in jsonResponse) {
-        data.add(EventList.fromJson(jsonData));
+      if (response.statusCode == 200) {
+        var jsonResponse = jsonDecode(response.body);
+
+        for (var jsonData in jsonResponse) {
+          data.add(EventList.fromJson(jsonData));
+        }
+
+        data = await getEventsLocality(data: data);
       }
+    } catch (e) {
+      debugPrint("Error fetching event list: $e");
     }
-
-    await getEventsLocality(data: data).then((eventListWithLocalities) {
-      data = eventListWithLocalities;
-    });
 
     ref.read(manageEventsProvider.notifier).addList(data);
 
-    setState(() {
-      activeWidget = ManageEventListView(
-        ref: ref,
-        token: widget.token,
-        agencyName: widget.agencyName,
-      );
-    });
+    if (mounted) {
+      setState(() {
+        activeWidget = ManageEventListView(
+          ref: ref,
+          token: widget.token,
+          agencyName: widget.agencyName,
+        );
+      });
+    }
   }
 
   Future<List<EventList>> getEventsLocality(
       {required List<EventList> data}) async {
-    List<List<double>> coordinates = [];
-
-    for (var event in data) {
-      coordinates.add(event.eventPlace!);
-    }
-
-    List<String> localities = [];
-
-    for (List<double> coordinate in coordinates) {
-      String locality = await getLocality(
-        lat: coordinate[1],
-        lng: coordinate[0],
-      );
-
-      localities.add(locality);
-    }
-
-    for (int i = 0; i < data.length; i++) {
-      data[i].locality = localities[i];
-    }
+    // Reverse-geocoded in parallel instead of one at a time.
+    await Future.wait([
+      for (final event in data)
+        getLocality(
+          lat: event.eventPlace![1],
+          lng: event.eventPlace![0],
+        ).then((locality) => event.locality = locality),
+    ]);
 
     return data;
   }

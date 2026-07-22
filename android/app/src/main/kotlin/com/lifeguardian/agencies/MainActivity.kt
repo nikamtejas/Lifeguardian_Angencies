@@ -1,4 +1,4 @@
-package com.example.agencies_app
+package com.lifeguardian.agencies
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -71,26 +71,51 @@ class _HomeScreenState extends ConsumerState<HomeWidget> {
 
     String baseUrl = dotenv.get("BASE_URL");
 
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/agency/eventroperationcount'),
-      headers: headers,
-    );
+    // Several requests fire nearly simultaneously right after login/app
+    // launch (server warm-up ping, rescue-ops status, this one) — on a
+    // free-tier host waking from a cold start, one of them failing
+    // transiently is common. Retry a few times before giving up, instead of
+    // leaving the header stuck on "Loading..." forever from a single
+    // failed attempt.
+    const maxAttempts = 3;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        var response = await http
+            .get(
+              Uri.parse('$baseUrl/api/agency/eventroperationcount'),
+              headers: headers,
+            )
+            .timeout(const Duration(seconds: 20));
 
-    var jsonResponse = jsonDecode(response.body);
-    setState(() {
+        var jsonResponse = jsonDecode(response.body);
+        if (mounted) {
+          setState(() {
+            eventsCount = jsonResponse['eventsCount'].toString();
+            rescueCount = jsonResponse['rescueOperationsCount'].toString();
+            agencyname = jsonResponse['agencyName'].toString();
+            agencyname =
+                agencyname![0].toUpperCase() + agencyname!.substring(1);
+            ref
+                .read(agencyNameProvider.notifier)
+                .update((state) => agencyname ?? 'Unknown');
+
+            ref
+                .read(eventsCountProvider.notifier)
+                .update((state) => [eventsCount ?? '0', rescueCount ?? '0']);
+          });
+        }
+        break;
+      } catch (e) {
+        debugPrint(
+            "Error fetching agency data (attempt $attempt/$maxAttempts): $e");
+        if (attempt == maxAttempts) break;
+        await Future.delayed(Duration(seconds: attempt * 2));
+      }
+    }
+
+    if (mounted) {
       ref.read(isLoadingHomeScreen.notifier).state = false;
-      eventsCount = jsonResponse['eventsCount'].toString();
-      rescueCount = jsonResponse['rescueOperationsCount'].toString();
-      agencyname = jsonResponse['agencyName'].toString();
-      agencyname = agencyname![0].toUpperCase() + agencyname!.substring(1);
-      ref
-          .read(agencyNameProvider.notifier)
-          .update((state) => agencyname ?? 'Unknown');
-
-      ref
-          .read(eventsCountProvider.notifier)
-          .update((state) => [eventsCount ?? '0', rescueCount ?? '0']);
-    });
+    }
   }
 
   void navigateToRescueMaps() {

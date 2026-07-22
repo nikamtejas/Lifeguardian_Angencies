@@ -19,7 +19,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
-import 'package:open_street_map_search_and_pick/open_street_map_search_and_pick.dart';
+import 'package:agencies_app/widget/maps/open_street_map.dart';
 
 class SendAlert extends StatefulWidget {
   const SendAlert({super.key, required this.token});
@@ -121,14 +121,16 @@ class _SendAlertState extends State<SendAlert> {
     try {
       String baseUrl = dotenv.get("BASE_URL");
 
-      var response = await http.post(
-        Uri.parse('$baseUrl/api/alert/agency/sendalert'),
-        headers: {
-          "Content-Type": "application/json",
-          'Authorization': 'Bearer $jwtToken',
-        },
-        body: jsonEncode(reqBody),
-      );
+      var response = await http
+          .post(
+            Uri.parse('$baseUrl/api/alert/agency/sendalert'),
+            headers: {
+              "Content-Type": "application/json",
+              'Authorization': 'Bearer $jwtToken',
+            },
+            body: jsonEncode(reqBody),
+          )
+          .timeout(const Duration(seconds: 20));
 
       // var jsonResponse = jsonDecode(response.body);
       var jsonResponse = jsonDecode(response.body);

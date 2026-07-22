@@ -66,20 +66,25 @@ class _EventRegisteredListState extends State<RegisteredUsersEventScreen> {
   Future<List<RegisteredUsers>> getEventRegisteredUsersList(
       {required String id}) async {
     String baseUrl = dotenv.get("BASE_URL");
-
-    var response = await http.get(
-      Uri.parse('$baseUrl/api/event/agency/registrations/$id'),
-      headers: headers,
-    );
-
     List<RegisteredUsers> data = [];
 
-    if (response.statusCode == 200) {
-      var jsonResponse = jsonDecode(response.body);
+    try {
+      var response = await http
+          .get(
+            Uri.parse('$baseUrl/api/event/agency/registrations/$id'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 20));
 
-      for (var jsonData in jsonResponse) {
-        data.add(RegisteredUsers.fromJson(jsonData));
+      if (response.statusCode == 200) {
+        var jsonResponse = jsonDecode(response.body);
+
+        for (var jsonData in jsonResponse) {
+          data.add(RegisteredUsers.fromJson(jsonData));
+        }
       }
+    } catch (e) {
+      debugPrint("Error fetching registered users: $e");
     }
 
     return data;

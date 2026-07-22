@@ -6,6 +6,16 @@ ThemeData lightTheme = ThemeData(
       foregroundColor: MaterialStatePropertyAll(Colors.blue),
     ),
   ),
+  // Material 3's default ElevatedButton colors come from colorScheme.primary,
+  // which this theme sets to a near-white grey — invisible without an
+  // explicit override. Buttons across the app already override colors
+  // individually; this is the fallback for any that don't.
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: const Color(0xff1E232C),
+      foregroundColor: Colors.white,
+    ),
+  ),
   textSelectionTheme: const TextSelectionThemeData(
     cursorColor: Colors.black,
     selectionColor: Color.fromARGB(40, 0, 0, 0),
@@ -31,6 +41,12 @@ ThemeData darkTheme = ThemeData(
   textButtonTheme: const TextButtonThemeData(
     style: ButtonStyle(
       foregroundColor: MaterialStatePropertyAll(Colors.white),
+    ),
+  ),
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: const Color.fromARGB(255, 22, 27, 33),
+      foregroundColor: Colors.white,
     ),
   ),
   brightness: Brightness.dark,

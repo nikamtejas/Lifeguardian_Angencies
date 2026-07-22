@@ -1,5 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:agencies_app/helper/constants/sizes.dart';
 import 'package:agencies_app/helper/functions/validate_textfield.dart';
@@ -91,11 +92,13 @@ class _LoginScreenState extends State<LoginScreen> {
     var baseUrl = dotenv.get("BASE_URL");
 
     try {
-      var response = await http.post(
-        Uri.parse('$baseUrl/api/agency/login'),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode(reqBody),
-      );
+      var response = await http
+          .post(
+            Uri.parse('$baseUrl/api/agency/login'),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode(reqBody),
+          )
+          .timeout(const Duration(seconds: 60));
       // print(response.statusCode);
       // var jsonResponse = jsonDecode(response.body);
       var jsonResponse = jsonDecode(response.body);
@@ -121,8 +124,28 @@ class _LoginScreenState extends State<LoginScreen> {
           contentText: serverMessage.toString(),
         );
       }
+    } on TimeoutException {
+      debugPrint("Login request timed out");
+      setState(() {
+        activeButtonWidget = const Text('Login');
+      });
+      buttonPressed = await customShowDialog(
+        context: context,
+        titleText: 'Taking too long',
+        contentText:
+            'The server is taking too long to respond. It may be waking up from sleep — please wait a moment and try again.',
+      );
     } catch (error) {
       debugPrint("Error occured while logging in: ${error.toString()}");
+      setState(() {
+        activeButtonWidget = const Text('Login');
+      });
+      buttonPressed = await customShowDialog(
+        context: context,
+        titleText: 'Connection error',
+        contentText:
+            'Could not reach the server. Please check your internet connection and try again.',
+      );
     }
 
     setState(() {
@@ -141,7 +164,8 @@ class _LoginScreenState extends State<LoginScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
       ),
-      body: Center(
+      body: SafeArea(
+        child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: SingleChildScrollView(
@@ -290,6 +314,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

@@ -1,5 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:agencies_app/helper/constants/sizes.dart';
 import 'package:agencies_app/view/screens/login_screen.dart';
@@ -161,33 +162,60 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     String baseUrl = dotenv.get("BASE_URL");
 
-    var response = await http.post(
-      Uri.parse('$baseUrl/api/agency/register'),
-      headers: {"Content-Type": "application/json"},
-      body: json.encode(regBody),
-    );
+    try {
+      var response = await http
+          .post(
+            Uri.parse('$baseUrl/api/agency/register'),
+            headers: {"Content-Type": "application/json"},
+            body: json.encode(regBody),
+          )
+          .timeout(const Duration(seconds: 60));
 
-    var jsonResponse = jsonDecode(response.body);
-    serverMessage = jsonResponse['message'];
+      var jsonResponse = jsonDecode(response.body);
+      serverMessage = jsonResponse['message'];
 
-    if (response.statusCode == 200) {
-      var myToken = jsonResponse['token'];
-      prefs.setString('token', myToken);
-      Navigator.of(context).pushReplacement(
-        SlideTransitionAnimation(
-          direction: AxisDirection.left,
-          child: RegisterationSuccessfullScreen(token: myToken),
-        ),
-      );
-    } else {
+      if (response.statusCode == 200) {
+        var myToken = jsonResponse['token'];
+        prefs.setString('token', myToken);
+        Navigator.of(context).pushReplacement(
+          SlideTransitionAnimation(
+            direction: AxisDirection.left,
+            child: RegisterationSuccessfullScreen(token: myToken),
+          ),
+        );
+      } else {
+        setState(() {
+          activeButtonWidget = const Text('Register');
+        });
+
+        registeredButtonPressed = await customShowDialog(
+          context: context,
+          titleText: 'Something went wrong!',
+          contentText: serverMessage.toString(),
+        );
+        registeredButtonPressed = false;
+      }
+    } on TimeoutException {
       setState(() {
         activeButtonWidget = const Text('Register');
       });
-
       registeredButtonPressed = await customShowDialog(
         context: context,
-        titleText: 'Something went wrong!',
-        contentText: serverMessage.toString(),
+        titleText: 'Taking too long',
+        contentText:
+            'The server is taking too long to respond. It may be waking up from sleep — please wait a moment and try again.',
+      );
+      registeredButtonPressed = false;
+    } catch (error) {
+      debugPrint("Error occured while registering: ${error.toString()}");
+      setState(() {
+        activeButtonWidget = const Text('Register');
+      });
+      registeredButtonPressed = await customShowDialog(
+        context: context,
+        titleText: 'Connection error',
+        contentText:
+            'Could not reach the server. Please check your internet connection and try again.',
       );
       registeredButtonPressed = false;
     }
@@ -217,19 +245,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: !kIsMobile
-              ? registerScreenWidget(
-                  screenHeight: screenHeight,
-                  screenWidth: screenWidth,
-                  kIsMobile: kIsMobile)
-              : registerScreenWidget(
-                  screenHeight: screenHeight,
-                  screenWidth: screenWidth,
-                  kIsMobile: kIsMobile,
-                ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: !kIsMobile
+                ? registerScreenWidget(
+                    screenHeight: screenHeight,
+                    screenWidth: screenWidth,
+                    kIsMobile: kIsMobile)
+                : registerScreenWidget(
+                    screenHeight: screenHeight,
+                    screenWidth: screenWidth,
+                    kIsMobile: kIsMobile,
+                  ),
+          ),
         ),
       ),
     );

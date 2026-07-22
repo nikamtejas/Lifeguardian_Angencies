@@ -18,7 +18,7 @@ import 'package:agencies_app/widget/text/text_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:open_street_map_search_and_pick/open_street_map_search_and_pick.dart';
+import 'package:agencies_app/widget/maps/open_street_map.dart';
 
 class OrganizeEvent extends StatefulWidget {
   const OrganizeEvent({super.key, required this.token});
@@ -116,14 +116,16 @@ class _OrganizeEventState extends State<OrganizeEvent> {
     try {
       String baseUrl = dotenv.get("BASE_URL");
 
-      var response = await http.post(
-        Uri.parse('$baseUrl/api/event/agency/add'),
-        headers: {
-          "Content-Type": "application/json",
-          'Authorization': 'Bearer $jwtToken',
-        },
-        body: jsonEncode(reqBody),
-      );
+      var response = await http
+          .post(
+            Uri.parse('$baseUrl/api/event/agency/add'),
+            headers: {
+              "Content-Type": "application/json",
+              'Authorization': 'Bearer $jwtToken',
+            },
+            body: jsonEncode(reqBody),
+          )
+          .timeout(const Duration(seconds: 20));
 
       var jsonResponse = jsonDecode(response.body);
 

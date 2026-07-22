@@ -49,6 +49,7 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
   late List<double> latLng;
   List<LiveAgencies> liveAgencies = [];
   List<LiveRescueUsers> liveRescueUsers = [];
+  bool _socketListenersRegistered = false;
 
   @override
   void initState() {
@@ -104,7 +105,20 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
     socket.connect();
     socket.onConnect((data) async {
       debugPrint("Socket Connected");
+      // Wired up on every (re)connect but only registers listeners once
+      // (see [listenSocketOn]), so live tracking doesn't depend on the
+      // initial data fetch succeeding, and a reconnect never double-registers.
+      listenSocketOn();
       initialConnectSendGetDetails();
+    });
+    socket.onConnectError((data) {
+      debugPrint("Socket connect error: $data");
+    });
+    socket.onConnectTimeout((data) {
+      debugPrint("Socket connect timeout: $data");
+    });
+    socket.onError((data) {
+      debugPrint("Socket error: $data");
     });
   }
 
@@ -117,21 +131,30 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
         debugPrint("Location permission denied");
       }
     } else {
-      Position currentPosition = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
+      try {
+        Position currentPosition = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+        ).timeout(const Duration(seconds: 15));
 
-      if (mounted) {
-        ref.read(deviceLocationProvider.notifier).state = [
-          currentPosition.latitude,
-          currentPosition.longitude
-        ];
-        debugPrint(
-            "Initial lat ${currentPosition.latitude} and lng: ${currentPosition.longitude}");
-        emitLocationUpdate(currentPosition.latitude, currentPosition.longitude);
-        getInitialConnectAgenciesUsersLocation();
+        if (mounted) {
+          ref.read(deviceLocationProvider.notifier).state = [
+            currentPosition.latitude,
+            currentPosition.longitude
+          ];
+          debugPrint(
+              "Initial lat ${currentPosition.latitude} and lng: ${currentPosition.longitude}");
+          emitLocationUpdate(
+              currentPosition.latitude, currentPosition.longitude);
+        }
+      } catch (e) {
+        debugPrint("Could not get current position for initial connect: $e");
       }
     }
-    return;
+
+    // Runs regardless of whether the position fetch above succeeded, so a
+    // GPS hiccup doesn't also block loading the currently active agencies
+    // and rescue users on the map.
+    getInitialConnectAgenciesUsersLocation();
   }
 
   void emitLocationUpdate(double latitude, double longitude) {
@@ -147,7 +170,7 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
           "$baseUrl/api/rescueops/initialconnect/${latLng[0]}/${latLng[1]}",
         ),
         headers: {"Authorization": "Bearer $token"},
-      );
+      ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
         var jsonResponse = jsonDecode(response.body);
@@ -165,7 +188,6 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
           liveRescueUsers.add(LiveRescueUsers.fromJson(liveUsers));
         }
 
-        listenSocketOn();
         if (mounted) {
           setState(() {});
         }
@@ -179,6 +201,9 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
   }
 
   void listenSocketOn() {
+    if (_socketListenersRegistered) return;
+    _socketListenersRegistered = true;
+
     socket.on("agencyLocationUpdate", (data) {
       if (mounted) {
         debugPrint("Got agency");
@@ -372,9 +397,10 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
           children: [
             FlutterMap(
               options: MapOptions(
-                center: LatLng(latLng[0], latLng[1]),
-                zoom: 12,
-                interactiveFlags: InteractiveFlag.all,
+                initialCenter: LatLng(latLng[0], latLng[1]),
+                initialZoom: 12,
+                interactionOptions:
+                    const InteractionOptions(flags: InteractiveFlag.all),
               ),
               children: [
                 openStreetMapTileLayer,
@@ -385,24 +411,19 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
                       point: LatLng(latLng[0], latLng[1]),
                       width: 60,
                       height: 60,
-                      rotateAlignment: Alignment.centerLeft,
-                      builder: (
-                        context,
-                      ) {
-                        return Column(
-                          children: [
-                            Expanded(
-                              child: Image.asset(
-                                  "assets/images/rescue_map/selfAgency.PNG"),
-                            ),
-                            const CustomTextWidget(
-                              text: "Me",
-                              fontSize: 12,
-                              color: Colors.black,
-                            ),
-                          ],
-                        );
-                      },
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Image.asset(
+                                "assets/images/rescue_map/selfAgency.PNG"),
+                          ),
+                          const CustomTextWidget(
+                            text: "Me",
+                            fontSize: 12,
+                            color: Colors.black,
+                          ),
+                        ],
+                      ),
                     ),
 
                     for (var liveAgency in liveAgencies)
@@ -410,34 +431,29 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
                         point: LatLng(liveAgency.lat!, liveAgency.lng!),
                         width: 60,
                         height: 60,
-                        rotateAlignment: Alignment.centerLeft,
-                        builder: (
-                          context,
-                        ) {
-                          return GestureDetector(
-                            onTap: () {
-                              openModalBottomSheet(liveAgency: liveAgency);
-                            },
-                            child: Column(
-                              children: [
-                                Expanded(
-                                  child: Image.asset(
-                                    liveAgency.rescueOpsName == null
-                                        ? "assets/images/rescue_map/agencySpying.PNG"
-                                        : "assets/images/rescue_map/agencyRescuing.PNG",
-                                  ),
+                        child: GestureDetector(
+                          onTap: () {
+                            openModalBottomSheet(liveAgency: liveAgency);
+                          },
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: Image.asset(
+                                  liveAgency.rescueOpsName == null
+                                      ? "assets/images/rescue_map/agencySpying.PNG"
+                                      : "assets/images/rescue_map/agencyRescuing.PNG",
                                 ),
-                                Flexible(
-                                  child: CustomTextWidget(
-                                    text: liveAgency.agencyName ?? "",
-                                    fontSize: 12,
-                                    color: Colors.black,
-                                  ),
+                              ),
+                              Flexible(
+                                child: CustomTextWidget(
+                                  text: liveAgency.agencyName ?? "",
+                                  fontSize: 12,
+                                  color: Colors.black,
                                 ),
-                              ],
-                            ),
-                          );
-                        },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
 
                     for (var liveUser in liveRescueUsers)
@@ -446,40 +462,45 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
                         point: LatLng(liveUser.lat!, liveUser.lng!),
                         width: 100,
                         height: 100,
-                        rotateAlignment: Alignment.centerLeft,
-                        builder: (
-                          context,
-                        ) {
-                          return GestureDetector(
-                            onTap: () {
-                              openModalBottomSheet(liveRescueUsers: liveUser);
-                            },
-                            child: Column(
-                              children: [
-                                Expanded(
-                                  child: Image.asset(
-                                    "assets/images/rescue_map/userDanger.PNG",
-                                  ),
+                        child: GestureDetector(
+                          onTap: () {
+                            openModalBottomSheet(liveRescueUsers: liveUser);
+                          },
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: Image.asset(
+                                  "assets/images/rescue_map/userDanger.PNG",
                                 ),
-                                Flexible(
-                                  child: CustomTextWidget(
-                                    text: liveUser.userName ?? "",
-                                    fontSize: 12,
-                                    color: Colors.black,
-                                  ),
+                              ),
+                              Flexible(
+                                child: CustomTextWidget(
+                                  text: liveUser.userName ?? "",
+                                  fontSize: 12,
+                                  color: Colors.black,
                                 ),
-                              ],
-                            ),
-                          );
-                        },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
+                  ],
+                ),
+                RichAttributionWidget(
+                  attributions: [
+                    TextSourceAttribution(
+                      '© OpenStreetMap contributors',
+                      onTap: () => launchUrl(
+                        Uri.parse('https://www.openstreetmap.org/copyright'),
+                      ),
+                    ),
                   ],
                 ),
               ],
             ),
             if (isRescueOnGoing)
               Positioned(
-                bottom: 10,
+                bottom: MediaQuery.of(context).padding.bottom + 10,
                 left: 0,
                 right: 0,
                 child: ManageElevatedButton(
@@ -490,10 +511,10 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
                   isButtonEnabled: true,
                 ),
               ),
-            const Positioned(
-              top: 30,
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 10,
               right: 10,
-              child: BackNavigationButton(
+              child: const BackNavigationButton(
                 text: "back",
                 outlinedColor: Color.fromARGB(185, 30, 35, 44),
                 textColor: Color.fromARGB(232, 30, 35, 44),
@@ -805,7 +826,14 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
   }
 }
 
+// tile.openstreetmap.org is meant for low-volume/personal use — OSM's own
+// tile usage policy (operations.osmfoundation.org/policies/tiles) blocks
+// distributed apps that generate meaningful traffic, regardless of
+// User-Agent. CartoDB's free basemap tiles (rendered from the same OSM data)
+// explicitly permit app distribution and don't require an API key.
 TileLayer get openStreetMapTileLayer => TileLayer(
-      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      userAgentPackageName: 'dev.fleaflet.flutter_map.example',
+      urlTemplate:
+          'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      subdomains: const ['a', 'b', 'c', 'd'],
+      userAgentPackageName: 'com.lifeguardian.agencies',
     );
