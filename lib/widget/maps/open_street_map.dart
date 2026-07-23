@@ -58,7 +58,7 @@ class _OpenStreetMapState extends ConsumerState<OpenStreetMap> {
     setState(() => _isSearching = true);
     try {
       final uri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search?format=json&q=${Uri.encodeQueryComponent(query)}',
+        'https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&q=${Uri.encodeQueryComponent(query)}',
       );
       final response = await http.get(
         uri,

@@ -18,11 +18,12 @@ class LiveRescueUsers {
   });
 
   LiveRescueUsers.fromJson(Map<String, dynamic> json) {
-    lat = json['lat'];
-    lng = json['lng'];
+    // lat/lng arrive as `num` — a whole-number coordinate decodes as `int`,
+    // which throws if assigned straight to a `double?` field.
+    lat = (json['lat'] as num?)?.toDouble();
+    lng = (json['lng'] as num?)?.toDouble();
     userId = json['userId'];
     userName = json['userName'];
-    phoneNumber = json['phoneNumber'];
     phoneNumber = json['phoneNumber'];
     isInDanger = json['isInDanger'];
     rescueReason = json['rescueReason'];

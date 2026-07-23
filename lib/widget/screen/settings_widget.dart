@@ -1,4 +1,5 @@
 // ignore_for_file: use_build_context_synchronously
+import 'dart:convert';
 import 'dart:io';
 import 'package:agencies_app/view_model/providers/agencydetails_providers.dart';
 import 'package:agencies_app/widget/dialogs/logout_dialog.dart';
@@ -7,28 +8,29 @@ import 'package:agencies_app/widget/text/custom_lifeguardian_tag.dart';
 import 'package:agencies_app/widget/dividers/horizontal_divider.dart';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class SettingsWidget extends StatefulWidget {
+class SettingsWidget extends ConsumerStatefulWidget {
   const SettingsWidget({
     super.key,
     required this.logoutUser,
-    required this.ref,
   });
   final void Function() logoutUser;
-  final WidgetRef ref;
 
   @override
-  State<SettingsWidget> createState() => _SettingsWidgetState();
+  ConsumerState<SettingsWidget> createState() => _SettingsWidgetState();
 }
 
-class _SettingsWidgetState extends State<SettingsWidget> {
+class _SettingsWidgetState extends ConsumerState<SettingsWidget> {
   final ImagePicker _picker = ImagePicker();
   XFile? _pickedImage;
+  bool _isUploadingPhoto = false;
   late SharedPreferences prefs;
 
   Future<XFile?> pickImageFromGallery() async {
@@ -38,10 +40,64 @@ class _SettingsWidgetState extends State<SettingsWidget> {
     return image;
   }
 
+  Future<void> uploadProfilePhoto(XFile image) async {
+    setState(() => _isUploadingPhoto = true);
+    try {
+      final token = ref.read(tokenProvider);
+      final baseUrl = dotenv.get("BASE_URL");
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/api/agency/profile-photo'),
+      );
+      request.headers['Authorization'] = 'Bearer $token';
+      request.files.add(await http.MultipartFile.fromPath('photo', image.path));
+
+      final streamedResponse =
+          await request.send().timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode == 200) {
+        final jsonResponse = jsonDecode(response.body);
+        final photoUrl = jsonResponse['photo']?['url'] as String?;
+        ref.read(profilePhotoUrlProvider.notifier).state = photoUrl;
+      } else {
+        debugPrint(
+            "Failed to upload profile photo: ${response.statusCode} ${response.body}");
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Couldn't upload the photo. Please try again."),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint("Error uploading profile photo: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't upload the photo. Please try again."),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingPhoto = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    String? userName = widget.ref.watch(agencyNameProvider);
-    _pickedImage = widget.ref.watch(profileImageProvider);
+    String? userName = ref.watch(agencyNameProvider);
+    _pickedImage = ref.watch(profileImageProvider);
+    final photoUrl = ref.watch(profilePhotoUrlProvider);
+    final ImageProvider avatarImage;
+    if (_pickedImage != null) {
+      avatarImage = FileImage(File(_pickedImage!.path));
+    } else if (photoUrl != null) {
+      avatarImage = NetworkImage(photoUrl);
+    } else {
+      avatarImage = const AssetImage('assets/images/no-profile-photo.jpeg');
+    }
     final avatarRadius =
         (MediaQuery.of(context).size.width * 0.22).clamp(50.0, 100.0);
 
@@ -86,36 +142,52 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                                 return FadeInUp(
                                   duration: const Duration(milliseconds: 500),
                                   child: AlertDialog(
-                                    content: Image(
-                                      image: FileImage(
-                                        File(_pickedImage!.path),
+                                    backgroundColor: Colors.transparent,
+                                    elevation: 0,
+                                    contentPadding: EdgeInsets.zero,
+                                    content: ClipOval(
+                                      child: SizedBox(
+                                        width: 250,
+                                        height: 250,
+                                        child: Image(
+                                          image: avatarImage,
+                                          fit: BoxFit.cover,
+                                        ),
                                       ),
-                                      fit: BoxFit.cover,
                                     ),
                                   ),
                                 );
                               },
                             );
                           },
-                          child: CircleAvatar(
-                            radius: avatarRadius,
-                            backgroundImage: _pickedImage != null
-                                ? Image(
-                                    image: FileImage(
-                                      File(
-                                        _pickedImage!.path,
-                                      ),
-                                    ),
-                                    fit: BoxFit.fitHeight,
-                                  ).image
-                                : null,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              CircleAvatar(
+                                radius: avatarRadius,
+                                backgroundImage: avatarImage,
+                                onBackgroundImageError: (error, stack) {
+                                  debugPrint(
+                                      "Failed to load profile photo: $error");
+                                },
+                              ),
+                              if (_isUploadingPhoto)
+                                CircleAvatar(
+                                  radius: avatarRadius,
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.4),
+                                  child: const CircularProgressIndicator(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         const SizedBox(
                           height: 31,
                         ),
                         CustomTextWidget(
-                          text: userName ?? "",
+                          text: userName ?? "Loading...",
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                         ),
@@ -140,14 +212,16 @@ class _SettingsWidgetState extends State<SettingsWidget> {
                       children: [
                         InkWell(
                           onTap: () async {
-                            _pickedImage = await pickImageFromGallery();
-                            if (_pickedImage != null) {
-                              widget.ref
-                                  .read(profileImageProvider.notifier)
-                                  .state = _pickedImage;
+                            final image = await pickImageFromGallery();
+                            if (image == null) return;
 
-                              setState(() {});
-                            }
+                            // Shown immediately while the upload is in
+                            // flight, so the picker feels instant.
+                            ref.read(profileImageProvider.notifier).state =
+                                image;
+                            setState(() => _pickedImage = image);
+
+                            await uploadProfilePhoto(image);
                           },
                           child: const Padding(
                             padding: EdgeInsets.all(8.0),

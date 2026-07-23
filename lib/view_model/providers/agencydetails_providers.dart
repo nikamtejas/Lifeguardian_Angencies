@@ -7,7 +7,12 @@ final eventsCountProvider = StateProvider<List<String>>((ref) => ['0', '0']);
 
 final tokenProvider = StateProvider<String>((ref) => "");
 
+// Locally picked file, shown immediately while an upload is in flight.
 final profileImageProvider = StateProvider<XFile?>((ref) => null);
+
+// Persisted photo URL fetched from the server, source of truth after a
+// fresh app launch / re-fetch.
+final profilePhotoUrlProvider = StateProvider<String?>((ref) => null);
 
 final isRescueOperationOnGoingProvider = StateProvider<bool>((ref) => false);
 

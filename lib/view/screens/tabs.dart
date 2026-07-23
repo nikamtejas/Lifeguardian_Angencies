@@ -1,7 +1,6 @@
 // ignore_for_file: prefer_typing_uninitialized_variables, use_build_context_synchronously, no_logic_in_create_state
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:agencies_app/view/animations/shimmer_animations/homescreen_shimmer_animation.dart';
 import 'package:agencies_app/helper/classes/check_internet_connection.dart';
@@ -23,8 +22,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class TabsBottom extends ConsumerStatefulWidget {
@@ -52,8 +49,6 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
   void initState() {
     super.initState();
     checkInternetConnection();
-    getImageFileFromAssets('assets/images/no-profile-photo.jpeg')
-        .then((value) => ref.read(profileImageProvider.notifier).state = value);
     // Location is only needed later (rescue map screen), so it's fetched
     // independently and never blocks the home screen from appearing.
     getDeviceLocation();
@@ -64,16 +59,6 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
   checkInternetConnection() async {
     CheckInternetConnection checkInternetConnection = CheckInternetConnection();
     checkInternetConnection.startStreamSubscription(ref: ref);
-  }
-
-  Future<XFile> getImageFileFromAssets(String path) async {
-    final ByteData byteData = await rootBundle.load(path);
-    final List<int> bytes = byteData.buffer.asUint8List();
-    final tempDir = await getTemporaryDirectory();
-    final fileName = path.split('/').last; // Extracting filename from the path
-    final tempFilePath = '${tempDir.path}/$fileName';
-    await File(tempFilePath).writeAsBytes(bytes);
-    return XFile(tempFilePath);
   }
 
   Future<void> getRescueOperationDetails() async {
@@ -146,30 +131,32 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
   }
 
   Future<void> getDeviceLocation() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-
     try {
+      LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          debugPrint("Location permission denied");
-        }
-      } else {
-        Position currentPosition = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-        ).timeout(const Duration(seconds: 15));
-
-        ref.read(deviceLocationProvider.notifier).state = [
-          currentPosition.latitude,
-          currentPosition.longitude
-        ];
-
-        debugPrint(
-            "Current Latitude: ${currentPosition.latitude.toString()} ,current Longitude: ${currentPosition.longitude.toString()}");
       }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        debugPrint("Location permission denied");
+        return;
+      }
+
+      Position currentPosition = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 15));
+
+      ref.read(deviceLocationProvider.notifier).state = [
+        currentPosition.latitude,
+        currentPosition.longitude
+      ];
+
+      debugPrint(
+          "Current Latitude: ${currentPosition.latitude.toString()} ,current Longitude: ${currentPosition.longitude.toString()}");
     } catch (e) {
       debugPrint(
-          "Something went wrong while location permission: ${e.toString()}");
+          "Something went wrong while getting location: ${e.toString()}");
     }
   }
 
@@ -218,7 +205,6 @@ class _TabsBottomState extends ConsumerState<TabsBottom> {
       _homePage ??= HomeWidget(token: widget.myToken);
       _settingsPage ??= SettingsWidget(
         logoutUser: _logoutUser,
-        ref: ref,
       );
     }
 

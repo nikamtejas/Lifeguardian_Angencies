@@ -124,12 +124,13 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
 
   Future<void> initialConnectSendGetDetails() async {
     LocationPermission permission = await Geolocator.checkPermission();
-
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        debugPrint("Location permission denied");
-      }
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      debugPrint("Location permission denied");
     } else {
       try {
         Position currentPosition = await Geolocator.getCurrentPosition(
@@ -211,8 +212,8 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
         bool isPlotted = false;
         for (int i = 0; i < liveAgencies.length; i++) {
           if (liveAgencies[i].agencyId == data["agencyId"]) {
-            liveAgencies[i].lat = data["lat"];
-            liveAgencies[i].lng = data["lng"];
+            liveAgencies[i].lat = (data["lat"] as num?)?.toDouble();
+            liveAgencies[i].lng = (data["lng"] as num?)?.toDouble();
             liveAgencies[i].rescueOpsName = data[""];
             isPlotted = true;
           }
@@ -232,8 +233,8 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
         bool isPlotted = false;
         for (int i = 0; i < liveRescueUsers.length; i++) {
           if (liveRescueUsers[i].userId == data["userId"]) {
-            liveRescueUsers[i].lat = data["lat"];
-            liveRescueUsers[i].lng = data["lng"];
+            liveRescueUsers[i].lat = (data["lat"] as num?)?.toDouble();
+            liveRescueUsers[i].lng = (data["lng"] as num?)?.toDouble();
             isPlotted = true;
           }
         }
@@ -426,64 +427,68 @@ class _RescueMapScreenState extends ConsumerState<RescueMapScreen> {
                       ),
                     ),
 
+                    // Entries with missing coordinates are skipped here
+                    // instead of crashing the whole marker list on `!`.
                     for (var liveAgency in liveAgencies)
-                      Marker(
-                        point: LatLng(liveAgency.lat!, liveAgency.lng!),
-                        width: 60,
-                        height: 60,
-                        child: GestureDetector(
-                          onTap: () {
-                            openModalBottomSheet(liveAgency: liveAgency);
-                          },
-                          child: Column(
-                            children: [
-                              Expanded(
-                                child: Image.asset(
-                                  liveAgency.rescueOpsName == null
-                                      ? "assets/images/rescue_map/agencySpying.PNG"
-                                      : "assets/images/rescue_map/agencyRescuing.PNG",
+                      if (liveAgency.lat != null && liveAgency.lng != null)
+                        Marker(
+                          point: LatLng(liveAgency.lat!, liveAgency.lng!),
+                          width: 60,
+                          height: 60,
+                          child: GestureDetector(
+                            onTap: () {
+                              openModalBottomSheet(liveAgency: liveAgency);
+                            },
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: Image.asset(
+                                    liveAgency.rescueOpsName == null
+                                        ? "assets/images/rescue_map/agencySpying.PNG"
+                                        : "assets/images/rescue_map/agencyRescuing.PNG",
+                                  ),
                                 ),
-                              ),
-                              Flexible(
-                                child: CustomTextWidget(
-                                  text: liveAgency.agencyName ?? "",
-                                  fontSize: 12,
-                                  color: Colors.black,
+                                Flexible(
+                                  child: CustomTextWidget(
+                                    text: liveAgency.agencyName ?? "",
+                                    fontSize: 12,
+                                    color: Colors.black,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
 
                     for (var liveUser in liveRescueUsers)
                       // if (liveUser.isInDanger!)
-                      Marker(
-                        point: LatLng(liveUser.lat!, liveUser.lng!),
-                        width: 100,
-                        height: 100,
-                        child: GestureDetector(
-                          onTap: () {
-                            openModalBottomSheet(liveRescueUsers: liveUser);
-                          },
-                          child: Column(
-                            children: [
-                              Expanded(
-                                child: Image.asset(
-                                  "assets/images/rescue_map/userDanger.PNG",
+                      if (liveUser.lat != null && liveUser.lng != null)
+                        Marker(
+                          point: LatLng(liveUser.lat!, liveUser.lng!),
+                          width: 100,
+                          height: 100,
+                          child: GestureDetector(
+                            onTap: () {
+                              openModalBottomSheet(liveRescueUsers: liveUser);
+                            },
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: Image.asset(
+                                    "assets/images/rescue_map/userDanger.PNG",
+                                  ),
                                 ),
-                              ),
-                              Flexible(
-                                child: CustomTextWidget(
-                                  text: liveUser.userName ?? "",
-                                  fontSize: 12,
-                                  color: Colors.black,
+                                Flexible(
+                                  child: CustomTextWidget(
+                                    text: liveUser.userName ?? "",
+                                    fontSize: 12,
+                                    color: Colors.black,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
                   ],
                 ),
                 RichAttributionWidget(

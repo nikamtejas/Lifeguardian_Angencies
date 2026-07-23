@@ -102,6 +102,9 @@ class _HomeScreenState extends ConsumerState<HomeWidget> {
             ref
                 .read(eventsCountProvider.notifier)
                 .update((state) => [eventsCount ?? '0', rescueCount ?? '0']);
+
+            final photoUrl = jsonResponse['photo']?['url'] as String?;
+            ref.read(profilePhotoUrlProvider.notifier).state = photoUrl;
           });
         }
         break;
@@ -134,6 +137,15 @@ class _HomeScreenState extends ConsumerState<HomeWidget> {
     bool isLoading = ref.watch(isLoadingHomeScreen);
     isRescueOnGoing = ref.watch(isRescueOperationOnGoingProvider);
     _pickedImage = ref.watch(profileImageProvider);
+    final photoUrl = ref.watch(profilePhotoUrlProvider);
+    final ImageProvider avatarImage;
+    if (_pickedImage != null) {
+      avatarImage = FileImage(File(_pickedImage!.path));
+    } else if (photoUrl != null) {
+      avatarImage = NetworkImage(photoUrl);
+    } else {
+      avatarImage = const AssetImage('assets/images/no-profile-photo.jpeg');
+    }
 
     ThemeData themeData = Theme.of(context);
     agencyname = ref.watch(agencyNameProvider);
@@ -216,33 +228,41 @@ class _HomeScreenState extends ConsumerState<HomeWidget> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (_pickedImage != null)
-                                GestureDetector(
-                                  onTap: () {
-                                    showDialog(
-                                      context: context,
-                                      builder: (context) {
-                                        return FadeInUp(
-                                          duration:
-                                              const Duration(milliseconds: 500),
-                                          child: AlertDialog(
-                                            backgroundColor: Colors.transparent,
-                                            content: Image(
-                                              image: FileImage(
-                                                File(_pickedImage!.path),
+                              GestureDetector(
+                                onTap: () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (context) {
+                                      return FadeInUp(
+                                        duration:
+                                            const Duration(milliseconds: 500),
+                                        child: AlertDialog(
+                                          backgroundColor: Colors.transparent,
+                                          elevation: 0,
+                                          contentPadding: EdgeInsets.zero,
+                                          content: ClipOval(
+                                            child: SizedBox(
+                                              width: 250,
+                                              height: 250,
+                                              child: Image(
+                                                image: avatarImage,
+                                                fit: BoxFit.cover,
                                               ),
-                                              fit: BoxFit.cover,
                                             ),
                                           ),
-                                        );
-                                      },
-                                    );
+                                        ),
+                                      );
+                                    },
+                                  );
+                                },
+                                child: CircleAvatar(
+                                  backgroundImage: avatarImage,
+                                  onBackgroundImageError: (error, stack) {
+                                    debugPrint(
+                                        "Failed to load profile photo: $error");
                                   },
-                                  child: CircleAvatar(
-                                    backgroundImage:
-                                        FileImage(File(_pickedImage!.path)),
-                                  ),
                                 ),
+                              ),
                               const SizedBox(
                                 width: 21,
                               ),

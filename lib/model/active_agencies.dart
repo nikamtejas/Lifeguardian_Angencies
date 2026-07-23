@@ -24,8 +24,10 @@ class LiveAgencies {
   });
 
   LiveAgencies.fromJson(Map<String, dynamic> json) {
-    lat = json['lat'];
-    lng = json['lng'];
+    // lat/lng arrive as `num` — a whole-number coordinate decodes as `int`,
+    // which throws if assigned straight to a `double?` field.
+    lat = (json['lat'] as num?)?.toDouble();
+    lng = (json['lng'] as num?)?.toDouble();
     agencyId = json['agencyId'];
     agencyName = json['agencyName'];
     phoneNumber = json['phoneNumber'];
@@ -34,6 +36,4 @@ class LiveAgencies {
     rescueOpsDescription = json['rescueOpsDescription'];
     rescueTeamSize = json['rescueTeamSize'];
   }
-
-
 }

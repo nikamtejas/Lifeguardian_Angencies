@@ -36,6 +36,8 @@
 	<string>App requires background location access for continuous location tracking.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>App requires background location access for continuous location tracking.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>App requires location access to show your position on the rescue map.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>used to capture audio for image picker plugin</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -69,29 +69,31 @@ class _RescueOperationState extends ConsumerState<RescueOperation> {
 
   Future<void> getDeviceLocation() async {
     LocationPermission permission = await Geolocator.checkPermission();
-
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        ref.read(accessLiveLocationProvider.notifier).state = false;
-        debugPrint("Location permission denied");
-      }
-    } else {
-      try {
-        Position currentPosition = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-        ).timeout(const Duration(seconds: 15));
+    }
 
-        lat = currentPosition.latitude;
-        lng = currentPosition.longitude;
-        ref.read(accessLiveLocationProvider.notifier).state = true;
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      ref.read(accessLiveLocationProvider.notifier).state = false;
+      debugPrint("Location permission denied");
+      return;
+    }
 
-        debugPrint(
-            "Current Latitude: ${currentPosition.latitude.toString()} ,current Longitude: ${currentPosition.longitude.toString()}");
-      } catch (e) {
-        ref.read(accessLiveLocationProvider.notifier).state = false;
-        debugPrint("Could not get current position: $e");
-      }
+    try {
+      Position currentPosition = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 15));
+
+      lat = currentPosition.latitude;
+      lng = currentPosition.longitude;
+      ref.read(accessLiveLocationProvider.notifier).state = true;
+
+      debugPrint(
+          "Current Latitude: ${currentPosition.latitude.toString()} ,current Longitude: ${currentPosition.longitude.toString()}");
+    } catch (e) {
+      ref.read(accessLiveLocationProvider.notifier).state = false;
+      debugPrint("Could not get current position: $e");
     }
   }
 
